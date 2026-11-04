@@ -508,8 +508,8 @@ def emitir_complemento_pago_multiple(
                 "Currency": "MXN",
                 "Amount": round(monto_total, 2),
                 # Para formas bancarias (02/03/04/05/06/28/29) SAT/Facturama requieren
-                # al menos un dato de cuenta; usamos RFC generico "publico en general".
-                **({"RfcEmisorCuentaOrdenante": "XAXX010101000"}
+                # el RFC del titular de la cuenta ordenante; el cliente que paga.
+                **({"RfcEmisorCuentaOrdenante": cliente.rfc}
                    if forma_sat in {"02", "03", "04", "05", "06", "28", "29"} else {}),
                 "RelatedDocuments": related_docs,
             }],
@@ -644,11 +644,13 @@ def emitir_complemento_pago(db: Session, abono_id: int, empresa_id: int) -> dict
 
     # Para formas de pago bancarias (02 Cheque, 03 Transferencia, 04 TC, 05 Monedero,
     # 06 Dinero electronico, 28 TD, 29 Tarjeta servicios), SAT/Facturama requieren al
-    # menos un dato de cuenta ordenante o beneficiaria. Usamos genericos si no hay
-    # info especifica: RFC ordenante XAXX010101000 (publico en general) satisface.
+    # menos un dato del titular de la cuenta ordenante. El cliente es quien paga, asi
+    # que su RFC satisface como "dueño de la cuenta que origino la transferencia".
+    # (Para dar mas detalle, agregariamos CuentaOrdenante con los ultimos 4 digitos
+    # de la CLABE, pero SAT no lo exige obligatorio.)
     _pago_bancario = forma_sat in {"02", "03", "04", "05", "06", "28", "29"}
     _cuenta_ordenante = {
-        "RfcEmisorCuentaOrdenante": "XAXX010101000",
+        "RfcEmisorCuentaOrdenante": cliente.rfc,
     } if _pago_bancario else {}
 
     payload = {
