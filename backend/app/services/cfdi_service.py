@@ -649,16 +649,16 @@ def emitir_complemento_pago(db: Session, abono_id: int, empresa_id: int) -> dict
     # (Para dar mas detalle, agregariamos CuentaOrdenante con los ultimos 4 digitos
     # de la CLABE, pero SAT no lo exige obligatorio.)
     _pago_bancario = forma_sat in {"02", "03", "04", "05", "06", "28", "29"}
-    # Mandamos las variantes de nombre que Facturama acepta (largo y corto) y
-    # ademas un numero de cuenta placeholder, porque algunos validadores exigen
-    # al menos uno de los campos de cuenta cuando la forma es bancaria.
+    # Facturama/SAT exigen info de cuenta ordenante (quien paga = cliente) y
+    # beneficiaria (quien cobra = empresa emisora) cuando la forma de pago es
+    # bancaria. Usamos los RFC como "titulares" y un placeholder de cuenta.
     _ref_cuenta = (getattr(abono, "referencia", None) or "0000000000").strip()
     _ref_cuenta = "".join(c for c in _ref_cuenta if c.isdigit())[-10:] or "0000000000"
     _cuenta_ordenante = {
         "RfcEmisorCuentaOrdenante": cliente.rfc,
-        "RfcEmisorCtaOrd": cliente.rfc,
         "CtaOrdenante": _ref_cuenta,
-        "CuentaOrdenante": _ref_cuenta,
+        "RfcEmisorCuentaBeneficiario": empresa.rfc,
+        "CtaBeneficiario": _ref_cuenta,
     } if _pago_bancario else {}
 
     payload = {
