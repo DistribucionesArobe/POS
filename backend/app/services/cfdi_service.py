@@ -718,6 +718,16 @@ def emitir_complemento_pago(db: Session, abono_id: int, empresa_id: int) -> dict
                         "IsRetention": False,
                     }],
                 }],
+                # Resumen de impuestos a nivel Pago (ImpuestosP en XML SAT).
+                # Facturama lo exige implicitamente cuando los RelatedDocuments
+                # llevan Taxes, aunque la doc diga opcional.
+                "Taxes": [{
+                    "Total": iva,
+                    "Name": "IVA",
+                    "Base": base,
+                    "Rate": IVA_TASA,
+                    "IsRetention": False,
+                }],
             }],
         },
     }
