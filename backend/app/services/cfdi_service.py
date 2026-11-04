@@ -507,6 +507,10 @@ def emitir_complemento_pago_multiple(
                 "PaymentForm": forma_sat,
                 "Currency": "MXN",
                 "Amount": round(monto_total, 2),
+                # Para formas bancarias (02/03/04/05/06/28/29) SAT/Facturama requieren
+                # al menos un dato de cuenta; usamos RFC generico "publico en general".
+                **({"RfcEmisorCuentaOrdenante": "XAXX010101000"}
+                   if forma_sat in {"02", "03", "04", "05", "06", "28", "29"} else {}),
                 "RelatedDocuments": related_docs,
             }],
         },
@@ -638,6 +642,15 @@ def emitir_complemento_pago(db: Session, abono_id: int, empresa_id: int) -> dict
 
     fecha_pago = abono.fecha.strftime("%Y-%m-%dT%H:%M:%S")
 
+    # Para formas de pago bancarias (02 Cheque, 03 Transferencia, 04 TC, 05 Monedero,
+    # 06 Dinero electronico, 28 TD, 29 Tarjeta servicios), SAT/Facturama requieren al
+    # menos un dato de cuenta ordenante o beneficiaria. Usamos genericos si no hay
+    # info especifica: RFC ordenante XAXX010101000 (publico en general) satisface.
+    _pago_bancario = forma_sat in {"02", "03", "04", "05", "06", "28", "29"}
+    _cuenta_ordenante = {
+        "RfcEmisorCuentaOrdenante": "XAXX010101000",
+    } if _pago_bancario else {}
+
     payload = {
         "NameId": "14",
         "CfdiType": "P",
@@ -675,6 +688,7 @@ def emitir_complemento_pago(db: Session, abono_id: int, empresa_id: int) -> dict
                 "PaymentForm": forma_sat,
                 "Currency": "MXN",
                 "Amount": round(monto, 2),
+                **_cuenta_ordenante,
                 "RelatedDocuments": [{
                     "Uuid": cfdi_origen.uuid,
                     "Serie": cfdi_origen.serie or "",
