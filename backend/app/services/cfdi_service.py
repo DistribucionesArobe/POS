@@ -77,6 +77,27 @@ def timbrar(db: Session, documento_id: int, empresa_id: int) -> dict:
     db.commit()
     db.refresh(cfdi)
 
+    # Seed de CxC si la factura es PPD y por algun motivo no se creo en el alta
+    # (p.ej. venta convertida de PUE a PPD, duplicado sin re-crear CxC, bug historico).
+    # Idempotente: si ya existe, no hace nada.
+    if doc.metodo_pago_sat == "PPD":
+        existe_cxc = db.query(CuentaPorCobrar).filter(
+            CuentaPorCobrar.documento_id == doc.id
+        ).first()
+        if not existe_cxc:
+            try:
+                db.add(CuentaPorCobrar(
+                    cliente_id=doc.cliente_id,
+                    documento_id=doc.id,
+                    monto_original=doc.total,
+                    saldo=doc.total,
+                    fecha_emision=doc.fecha or datetime.utcnow(),
+                    pagado=False,
+                ))
+                db.commit()
+            except Exception:
+                db.rollback()  # no bloqueamos el timbrado por esto
+
     # Envio automatico via SMTP propio (descarga XML, genera PDF propio y los adjunta)
     if facturama_id and cliente.correo and email_service.smtp_configurado():
         try:
@@ -458,7 +479,9 @@ def emitir_complemento_pago_multiple(
     payload = {
         "NameId": "14",
         "CfdiType": "P",
-        "PaymentForm": "01", "PaymentMethod": "PUE",
+        # NOTA: PaymentForm/PaymentMethod NO deben existir en CFDI tipo P (root).
+        # Facturama rechaza con "PaymentForm no debe existir". Los datos de pago
+        # viven dentro de Complemento.Payments[].
         "Currency": "XXX",
         "ExpeditionPlace": empresa.codigo_postal,
         "Issuer": {
@@ -618,8 +641,9 @@ def emitir_complemento_pago(db: Session, abono_id: int, empresa_id: int) -> dict
     payload = {
         "NameId": "14",
         "CfdiType": "P",
-        "PaymentForm": "01",  # Dummy en P; se ignora SAT
-        "PaymentMethod": "PUE",  # Dummy en P
+        # NOTA: PaymentForm/PaymentMethod NO deben existir en CFDI tipo P (root).
+        # Facturama rechaza con "PaymentForm no debe existir". Los datos de pago
+        # viven dentro de Complemento.Payments[].
         "Currency": "XXX",  # Para CFDI P el sat marca XXX (sin moneda)
         "ExpeditionPlace": empresa.codigo_postal,
         "Issuer": {
