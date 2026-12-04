@@ -45,6 +45,16 @@ export default function Fiestas() {
   const [mostrarNueva, setMostrarNueva] = useState(false);
   const [ordenCol, setOrdenCol] = useState<OrdenCol>("fecha");
   const [ordenDir, setOrdenDir] = useState<"asc" | "desc">("asc");
+  // Modo de vista: tabla (lista) o calendario mensual
+  const [vista, setVista] = useState<"lista" | "calendario">(
+    (localStorage.getItem("fiestas_vista") as any) || "lista"
+  );
+  useEffect(() => { localStorage.setItem("fiestas_vista", vista); }, [vista]);
+  // Mes actual del calendario (YYYY-MM)
+  const hoyISO = new Date().toISOString().slice(0, 7);
+  const [mesCal, setMesCal] = useState<string>(hoyISO);
+  // Fecha prellenada al abrir Nueva desde el calendario
+  const [fechaNueva, setFechaNueva] = useState<string | null>(null);
 
   async function cargar() {
     setLoading(true);
@@ -112,11 +122,31 @@ export default function Fiestas() {
   return (
     <Layout title="Fiestas" subtitle="Cumpleaños y eventos del club"
       actions={
-        <button onClick={() => setMostrarNueva(true)}
-          style={{ background: "#059669", color: "white", border: 0,
-            padding: "10px 18px", borderRadius: 6, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
-          🎉 Nueva fiesta
-        </button>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div style={{ display: "flex", background: "#f1f5f9", borderRadius: 6, padding: 2 }}>
+            <button onClick={() => setVista("lista")}
+              style={{
+                background: vista === "lista" ? "white" : "transparent",
+                border: 0, padding: "6px 14px", fontSize: 13, fontWeight: 600,
+                borderRadius: 4, cursor: "pointer",
+                boxShadow: vista === "lista" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                color: vista === "lista" ? "#0f172a" : "#64748b",
+              }}>📋 Lista</button>
+            <button onClick={() => setVista("calendario")}
+              style={{
+                background: vista === "calendario" ? "white" : "transparent",
+                border: 0, padding: "6px 14px", fontSize: 13, fontWeight: 600,
+                borderRadius: 4, cursor: "pointer",
+                boxShadow: vista === "calendario" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                color: vista === "calendario" ? "#0f172a" : "#64748b",
+              }}>📅 Calendario</button>
+          </div>
+          <button onClick={() => { setFechaNueva(null); setMostrarNueva(true); }}
+            style={{ background: "#059669", color: "white", border: 0,
+              padding: "10px 18px", borderRadius: 6, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
+            🎉 Nueva fiesta
+          </button>
+        </div>
       }>
 
       {/* Filtros */}
@@ -171,6 +201,14 @@ export default function Fiestas() {
 
       {loading ? (
         <div className="card" style={{ padding: 40, textAlign: "center" }}>Cargando...</div>
+      ) : vista === "calendario" ? (
+        <CalendarioFiestas
+          fiestas={filtradas}
+          mes={mesCal}
+          setMes={setMesCal}
+          onNueva={(fecha) => { setFechaNueva(fecha); setMostrarNueva(true); }}
+          onEditar={(f) => setEditando(f)}
+        />
       ) : filtradas.length === 0 ? (
         <div className="card" style={{ padding: 40, textAlign: "center" }}>
           <div style={{ fontSize: 48, marginBottom: 8 }}>🎉</div>
@@ -255,7 +293,9 @@ export default function Fiestas() {
         </div>
       )}
 
-      {mostrarNueva && <FiestaModal onClose={() => setMostrarNueva(false)} onSaved={() => { setMostrarNueva(false); cargar(); }} />}
+      {mostrarNueva && <FiestaModal fechaInicial={fechaNueva || undefined}
+        onClose={() => { setMostrarNueva(false); setFechaNueva(null); }}
+        onSaved={() => { setMostrarNueva(false); setFechaNueva(null); cargar(); }} />}
       {editando && <FiestaModal fiesta={editando} onClose={() => setEditando(null)} onSaved={() => { setEditando(null); cargar(); }} />}
     </Layout>
   );
@@ -273,12 +313,173 @@ function MiniCard({ label, valor, color }: { label: string; valor: string; color
   );
 }
 
+// ----------------------- Calendario mensual de fiestas -----------------------
+const MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const DIAS_SEM = ["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"];
 
-function FiestaModal({ fiesta, onClose, onSaved }: {
-  fiesta?: Fiesta; onClose: () => void; onSaved: () => void;
+function CalendarioFiestas({ fiestas, mes, setMes, onNueva, onEditar }: {
+  fiestas: Fiesta[];
+  mes: string; // "YYYY-MM"
+  setMes: (m: string) => void;
+  onNueva: (fecha: string) => void;
+  onEditar: (f: Fiesta) => void;
+}) {
+  const [anio, mesNum] = mes.split("-").map(Number); // mesNum 1-12
+  const firstDay = new Date(anio, mesNum - 1, 1);
+  const lastDay = new Date(anio, mesNum, 0);
+  const totalDias = lastDay.getDate();
+  // getDay(): 0=Dom, 1=Lun... convertimos a 0=Lun..6=Dom para rejilla europea
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const totalCeldas = Math.ceil((startOffset + totalDias) / 7) * 7;
+
+  const hoyStr = new Date().toISOString().slice(0, 10);
+
+  // Agrupar fiestas por fecha ISO
+  const fiestasPorDia = useMemo(() => {
+    const m: Record<string, Fiesta[]> = {};
+    for (const f of fiestas) {
+      if (!f.fecha) continue;
+      if (f.fecha.slice(0, 7) !== mes) continue;
+      (m[f.fecha] = m[f.fecha] || []).push(f);
+    }
+    return m;
+  }, [fiestas, mes]);
+
+  function cambiarMes(delta: number) {
+    const d = new Date(anio, mesNum - 1 + delta, 1);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    setMes(`${y}-${m}`);
+  }
+  function irHoy() {
+    setMes(new Date().toISOString().slice(0, 7));
+  }
+
+  const totalMes = Object.values(fiestasPorDia).flat().reduce((s, f) => s + f.monto, 0);
+  const nMes = Object.values(fiestasPorDia).flat().length;
+
+  const celdas: { fecha?: string; dia?: number }[] = [];
+  for (let i = 0; i < totalCeldas; i++) {
+    const dia = i - startOffset + 1;
+    if (dia < 1 || dia > totalDias) celdas.push({});
+    else {
+      const fecha = `${anio}-${String(mesNum).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+      celdas.push({ fecha, dia });
+    }
+  }
+
+  return (
+    <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+      {/* Header: nav mes */}
+      <div style={{
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        padding: "12px 16px", borderBottom: "1px solid #e2e8f0", background: "#f8fafc",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button onClick={() => cambiarMes(-1)} style={navBtn} title="Mes anterior">◀</button>
+          <div style={{ fontSize: 18, fontWeight: 700, minWidth: 180, textAlign: "center" }}>
+            {MESES[mesNum - 1]} {anio}
+          </div>
+          <button onClick={() => cambiarMes(1)} style={navBtn} title="Mes siguiente">▶</button>
+          <button onClick={irHoy} style={{
+            marginLeft: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600,
+            background: "white", border: "1px solid #cbd5e1", borderRadius: 6, cursor: "pointer",
+          }}>Hoy</button>
+        </div>
+        <div style={{ fontSize: 13, color: "#64748b" }}>
+          {nMes} fiestas · <strong style={{ color: "#0f172a" }}>{fmtMoney(totalMes)}</strong>
+        </div>
+      </div>
+
+      {/* Días de la semana */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", background: "#f1f5f9", borderBottom: "1px solid #e2e8f0" }}>
+        {DIAS_SEM.map((d, i) => (
+          <div key={d} style={{
+            padding: "8px 10px", fontSize: 11, fontWeight: 700, color: i >= 5 ? "#dc2626" : "#475569",
+            textTransform: "uppercase", letterSpacing: 0.5, textAlign: "center",
+          }}>{d}</div>
+        ))}
+      </div>
+
+      {/* Rejilla */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gridAutoRows: "minmax(110px, 1fr)" }}>
+        {celdas.map((c, i) => {
+          const esFinde = i % 7 >= 5;
+          const esHoy = c.fecha === hoyStr;
+          const listaDia = c.fecha ? (fiestasPorDia[c.fecha] || []) : [];
+          return (
+            <div key={i}
+              onClick={() => { if (c.fecha) onNueva(c.fecha); }}
+              style={{
+                borderRight: (i % 7 !== 6) ? "1px solid #f1f5f9" : "none",
+                borderBottom: "1px solid #f1f5f9",
+                padding: 6, cursor: c.fecha ? "pointer" : "default",
+                background: !c.fecha ? "#fafafa" : esHoy ? "#fff7ed" : esFinde ? "#fafbfc" : "white",
+                position: "relative", minHeight: 100,
+              }}>
+              {c.dia && (
+                <div style={{
+                  fontSize: 12, fontWeight: 700,
+                  color: esHoy ? "#c2410c" : esFinde ? "#dc2626" : "#334155",
+                  marginBottom: 4,
+                }}>
+                  {c.dia}
+                  {esHoy && <span style={{ fontSize: 9, marginLeft: 4, padding: "1px 5px", background: "#f97316", color: "white", borderRadius: 8 }}>HOY</span>}
+                </div>
+              )}
+              {listaDia.map((f) => (
+                <div key={f.id}
+                  onClick={(e) => { e.stopPropagation(); onEditar(f); }}
+                  title={`${f.nombre} · ${fmtMoney(f.monto)} · Saldo ${fmtMoney(f.saldo)}`}
+                  style={{
+                    background: ESTATUS_COLOR[f.estatus] + "22",
+                    borderLeft: `3px solid ${ESTATUS_COLOR[f.estatus]}`,
+                    padding: "3px 6px", borderRadius: 3, marginBottom: 3,
+                    fontSize: 11, cursor: "pointer",
+                    whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                  }}>
+                  <div style={{ fontWeight: 700, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {f.nombre || "Sin nombre"}
+                  </div>
+                  <div style={{ fontSize: 9, color: "#475569" }}>
+                    {f.incluye_padel && "🎾"}{f.incluye_futbol && "⚽"}{f.incluye_comida && ` 🍔${f.n_platillos || 0}`}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Leyenda */}
+      <div style={{
+        display: "flex", gap: 14, padding: "10px 16px", background: "#f8fafc",
+        borderTop: "1px solid #e2e8f0", fontSize: 11, color: "#64748b", flexWrap: "wrap",
+      }}>
+        <span>Click en día vacío = nueva fiesta.</span>
+        <span>Click en una fiesta = editar.</span>
+        {Object.entries(ESTATUS_COLOR).map(([k, v]) => (
+          <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <span style={{ width: 10, height: 10, background: v, borderRadius: 2, display: "inline-block" }} />
+            {k}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const navBtn: React.CSSProperties = {
+  width: 32, height: 32, border: "1px solid #cbd5e1", background: "white",
+  borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: 700,
+};
+
+
+function FiestaModal({ fiesta, fechaInicial, onClose, onSaved }: {
+  fiesta?: Fiesta; fechaInicial?: string; onClose: () => void; onSaved: () => void;
 }) {
   const hoy = new Date().toISOString().slice(0, 10);
-  const [fecha, setFecha] = useState(fiesta?.fecha || hoy);
+  const [fecha, setFecha] = useState(fiesta?.fecha || fechaInicial || hoy);
   const [nombre, setNombre] = useState(fiesta?.nombre || "");
   const [telefono, setTelefono] = useState(fiesta?.telefono || "");
   const [incluyePadel, setIncluyePadel] = useState(fiesta?.incluye_padel ?? true);
