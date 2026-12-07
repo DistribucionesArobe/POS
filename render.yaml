@@ -28,7 +28,7 @@ services:
       - key: TWILIO_COBRANZA_FROM
         sync: false
       - key: CORS_ORIGINS
-        value: https://aceromax-pos-frontend.onrender.com
+        value: https://sistemamostrador.com,https://www.sistemamostrador.com,https://facturacion.aceromax.mx,https://aceromax-pos-frontend.onrender.com
 
   - type: web
     name: aceromax-pos-frontend
@@ -43,4 +43,4 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        value: https://aceromax-pos-backend.onrender.com
+        value: https://api.sistemamostrador.com
