@@ -37,6 +37,7 @@ const items = [
   { to: "/productos", label: "Catálogo productos", icon: Icon.package, roles: ["admin", "cajero"], simple: true },
   { to: "/conteo-inventario", label: "Conteo físico", icon: Icon.list, roles: ["admin", "cajero"], simple: true },
   { to: "/entregas-pendientes", label: "Entregas pendientes", icon: Icon.package, roles: ["admin", "cajero"] },
+  { to: "/anticipos", label: "💰 Anticipos", icon: Icon.dollar, roles: ["admin", "cajero"] },
 
   // Seccion CONTACTOS
   { section: "👥 CONTACTOS" },

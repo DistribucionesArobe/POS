@@ -30,6 +30,7 @@ from app.routers import (
     conteo_inventario,
     factura_global,
     catalogo_web,
+    anticipos,
 )
 
 settings = get_settings()
@@ -101,3 +102,4 @@ app.include_router(salidas_mercancia.router, prefix="/api")
 app.include_router(conteo_inventario.router, prefix="/api")
 app.include_router(factura_global.router, prefix="/api")
 app.include_router(catalogo_web.router, prefix="/api")
+app.include_router(anticipos.router)
