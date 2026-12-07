@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
+import Logo from "../components/Logo";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -34,8 +35,12 @@ export default function Login() {
   return (
     <div className="login-bg">
       <div className="login-card">
-        <h1 className="login-title">ACEROMAX POS</h1>
-        <p className="login-subtitle">Multi-empresa · CFDI 4.0</p>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
+          <Logo size={72} />
+        </div>
+        <p className="login-subtitle" style={{ textAlign: "center" }}>
+          Multi-empresa · CFDI 4.0
+        </p>
         <form onSubmit={submit} className="login-form">
           <div>
             <label>Correo</label>

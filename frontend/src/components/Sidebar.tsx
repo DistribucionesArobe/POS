@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
+import Logo from "./Logo";
 
 const Icon = {
   dashboard: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>,
@@ -129,9 +130,11 @@ export default function Sidebar() {
 
   return (
     <aside className="sidebar">
-      <div className="sidebar-logo">
-        <span className="sidebar-logo-dot"></span>
-        POS
+      <div className="sidebar-logo" style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 0" }}>
+        <Logo size={34} variant="icon" iconColor="#ffffff" accentColor="#5eead4" />
+        <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: -0.3, color: "#fff", lineHeight: 1 }}>
+          Sistema<br/>Mostrador
+        </span>
       </div>
 
       <div style={{ marginBottom: 24, position: "relative" }}>
