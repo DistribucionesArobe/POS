@@ -29,7 +29,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.routers.auth import get_active_empresa_id, get_current_usuario
+from app.services.security import get_active_empresa_id, get_current_usuario
 from app.models import (
     DocumentoVenta, ConceptoVenta, Cliente, Cfdi,
     SalidaMercancia,
