@@ -29,7 +29,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.services.security import get_active_empresa_id, get_current_usuario
+from app.services.security import get_active_empresa_id, get_current_user
 from app.models import (
     DocumentoVenta, ConceptoVenta, Cliente, Cfdi,
     SalidaMercancia,
@@ -171,7 +171,7 @@ def detalle_anticipo(
 def crear_anticipo(
     payload: NuevoAnticipoIn,
     empresa_id: int = Depends(get_active_empresa_id),
-    usuario=Depends(get_current_usuario),
+    usuario=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Crea un anticipo y lo timbra como CFDI Ingreso con clave SAT 84111506.
