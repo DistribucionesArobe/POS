@@ -112,6 +112,20 @@ export default function VentaNueva() {
     !!empresaActivaMemo?.precios_netos_siempre ||
     [3, 5].includes(empresaId as number); // Cafe=3, Padel=5
 
+  // Precio mayorista: aplica precio_mayoreo del catalogo o un % de descuento por default.
+  const [mayorista, setMayorista] = useState<boolean>(() =>
+    localStorage.getItem("precio_mayorista") === "1"
+  );
+  const [descuentoMayorista, setDescuentoMayorista] = useState<number>(() =>
+    parseFloat(localStorage.getItem("precio_mayorista_descuento") || "8")
+  );
+  useEffect(() => {
+    localStorage.setItem("precio_mayorista", mayorista ? "1" : "0");
+  }, [mayorista]);
+  useEffect(() => {
+    localStorage.setItem("precio_mayorista_descuento", String(descuentoMayorista));
+  }, [descuentoMayorista]);
+
   // Default: precios YA incluyen IVA (NETO). Es como estan subidos en la BD.
   const [preciosConIva, setPreciosConIva] = useState<boolean>(() => {
     if (empresaForzaNeto) return true;
@@ -167,9 +181,19 @@ export default function VentaNueva() {
 
   function agregar(s: any) {
     const tasa = s.tasa_iva !== undefined ? +s.tasa_iva : 0.16;
+    // Precio mayorista: si el toggle esta activo, usamos precio_mayoreo del catalogo.
+    // Si el producto no tiene precio_mayoreo configurado, aplicamos descuento default.
+    let precioUsado = +s.precio;
+    if (mayorista) {
+      if (s.precio_mayoreo && +s.precio_mayoreo > 0) {
+        precioUsado = +s.precio_mayoreo;
+      } else {
+        precioUsado = +(+s.precio * (1 - descuentoMayorista / 100)).toFixed(4);
+      }
+    }
     // Si el toggle esta en NETO, el precio del catalogo YA incluye IVA,
     // asi que lo convertimos a base para el storage interno.
-    const precioBase = preciosConIva ? +(+s.precio / (1 + tasa)).toFixed(6) : +s.precio;
+    const precioBase = preciosConIva ? +(precioUsado / (1 + tasa)).toFixed(6) : precioUsado;
     const existente = items.findIndex(i => i.variante_id === s.id);
     if (existente >= 0) {
       const c = [...items];
@@ -610,10 +634,19 @@ export default function VentaNueva() {
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
-                    <span style={{ background: "#059669", color: "white", padding: "3px 8px", fontSize: 12, fontWeight: 700 }}>
-                      {/* El precio del catalogo YA es NETO (c/IVA).
-                          En modo NETO se muestra tal cual; en modo SIN IVA se baja /(1+tasa). */}
-                      {fmtMoney(preciosConIva ? +s.precio : +s.precio / (1 + (s.tasa_iva ?? 0.16)))}
+                    <span style={{
+                      background: mayorista ? "#9a3412" : "#059669",
+                      color: "white", padding: "3px 8px", fontSize: 12, fontWeight: 700,
+                    }}>
+                      {(() => {
+                        let p = +s.precio;
+                        if (mayorista) {
+                          if (s.precio_mayoreo && +s.precio_mayoreo > 0) p = +s.precio_mayoreo;
+                          else p = +s.precio * (1 - descuentoMayorista / 100);
+                        }
+                        return fmtMoney(preciosConIva ? p : p / (1 + (s.tasa_iva ?? 0.16)));
+                      })()}
+                      {mayorista && <span style={{ fontSize: 9, marginLeft: 4, opacity: 0.8 }}>MAY</span>}
                     </span>
                     <span style={{ background: "#e2e8f0", padding: "3px 8px", fontSize: 11, color: "#334155" }}>
                       stock {s.stock}
@@ -645,6 +678,29 @@ export default function VentaNueva() {
           {empresaForzaNeto
             ? "🔒 PRECIOS NETO (fijo para esta empresa)"
             : (preciosConIva ? "✓ PRECIOS NETO (c/IVA incluido)" : "⚠ PRECIOS SIN IVA (se suma al cobrar)")}
+        </label>
+        {/* Toggle Mayorista */}
+        <label style={{
+          display: "flex", alignItems: "center", gap: 8, cursor: "pointer",
+          padding: "0 14px", background: mayorista ? "#7c2d12" : "#64748b",
+          color: "white",
+          border: 0, fontWeight: 700, fontSize: 12, userSelect: "none", whiteSpace: "nowrap",
+          marginLeft: 6,
+        }} title={`Aplica precio_mayoreo del catalogo, o -${descuentoMayorista}% si no esta configurado.`}>
+          <input type="checkbox" checked={mayorista}
+            onChange={(e) => setMayorista(e.target.checked)}
+            style={{ width: 16, height: 16, cursor: "pointer" }} />
+          {mayorista ? `🏷 MAYORISTA (-${descuentoMayorista}%)` : "👤 Público"}
+          {mayorista && (
+            <input type="number" step="0.5" min="0" max="50"
+              value={descuentoMayorista}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => setDescuentoMayorista(parseFloat(e.target.value) || 0)}
+              style={{ width: 50, fontSize: 11, padding: "2px 4px", borderRadius: 3,
+                border: "1px solid rgba(255,255,255,0.4)", background: "rgba(255,255,255,0.15)",
+                color: "white", marginLeft: 4 }}
+              title="% default si el producto no tiene precio_mayoreo configurado" />
+          )}
         </label>
       </div>
 
