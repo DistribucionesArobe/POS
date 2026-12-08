@@ -704,6 +704,14 @@ export default function VentaNueva() {
         </label>
       </div>
 
+      {/* ============ TOP de productos (favoritos + mas vendidos) para click rapido ============ */}
+      <TopProductosBar
+        mayorista={mayorista}
+        descuentoMayorista={descuentoMayorista}
+        preciosConIva={preciosConIva}
+        onClick={(s) => agregar(s)}
+      />
+
       {/* ============ TABLA DE ITEMS tipo MyBusiness ============ */}
       <div style={{
         border: "1px solid #1e3a8a",
@@ -1475,6 +1483,108 @@ function ImportarCotModal({ onClose, onAgregar, preciosEntradaConIva }: {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// Barra inferior con TOP de productos para click rapido en caja.
+// Combina favoritos (marcados con ⭐ en Catálogo) + mas vendidos ultimos 30 dias.
+// ============================================================================
+function TopProductosBar({
+  mayorista, descuentoMayorista, preciosConIva, onClick,
+}: {
+  mayorista: boolean;
+  descuentoMayorista: number;
+  preciosConIva: boolean;
+  onClick: (p: any) => void;
+}) {
+  const [items, setItems] = useState<any[]>([]);
+  const [colapsado, setColapsado] = useState<boolean>(() =>
+    localStorage.getItem("venta_top_colapsado") === "1"
+  );
+  useEffect(() => {
+    localStorage.setItem("venta_top_colapsado", colapsado ? "1" : "0");
+  }, [colapsado]);
+
+  useEffect(() => {
+    api.get("/api/productos/top-caja", { params: { limite: 24, dias: 30 } })
+      .then((r) => setItems(r.data || []))
+      .catch(() => setItems([]));
+  }, []);
+
+  if (items.length === 0) return null;
+
+  function precioMostrar(s: any): number {
+    let p = +s.precio;
+    if (mayorista) {
+      if (s.precio_mayoreo && +s.precio_mayoreo > 0) p = +s.precio_mayoreo;
+      else p = +s.precio * (1 - descuentoMayorista / 100);
+    }
+    return preciosConIva ? p : p / (1 + (s.tasa_iva ?? 0.16));
+  }
+
+  return (
+    <div style={{
+      background: "white", border: "1px solid #e2e8f0", borderRadius: 6,
+      marginBottom: 8, overflow: "hidden",
+    }}>
+      <div style={{
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        padding: "6px 10px", background: "#f8fafc", borderBottom: colapsado ? "none" : "1px solid #e2e8f0",
+        cursor: "pointer", userSelect: "none",
+      }} onClick={() => setColapsado((v) => !v)}>
+        <div style={{ fontSize: 11, fontWeight: 700, color: "#475569",
+          textTransform: "uppercase", letterSpacing: 0.5 }}>
+          ⭐ Top productos ({items.length})
+          <span style={{ marginLeft: 8, fontSize: 10, color: "#94a3b8", fontWeight: 500 }}>
+            favoritos + más vendidos últimos 30 días
+          </span>
+        </div>
+        <span style={{ fontSize: 14, color: "#64748b" }}>{colapsado ? "▼" : "▲"}</span>
+      </div>
+      {!colapsado && (
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+          gap: 6, padding: 8,
+        }}>
+          {items.map((s) => (
+            <button key={s.id}
+              onClick={() => onClick(s)}
+              title={`${s.nombre}${s.precio_mayoreo ? ` · Mayoreo: $${s.precio_mayoreo}` : ""}`}
+              style={{
+                textAlign: "left", padding: "6px 8px", borderRadius: 4,
+                border: s.origen === "favorito" ? "1px solid #f59e0b" : "1px solid #cbd5e1",
+                background: s.origen === "favorito" ? "#fffbeb" : "white",
+                cursor: "pointer", display: "flex", flexDirection: "column",
+                gap: 2, minHeight: 56, position: "relative",
+              }}>
+              <span style={{
+                fontSize: 11, fontWeight: 700, color: "#0f172a",
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              }}>
+                {s.origen === "favorito" && "⭐ "}{s.nombre}
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 800,
+                color: mayorista ? "#9a3412" : "#059669" }}>
+                ${precioMostrar(s).toLocaleString("es-MX", {
+                  minimumFractionDigits: 2, maximumFractionDigits: 2,
+                })}
+                {mayorista && (
+                  <span style={{ fontSize: 8, marginLeft: 3, opacity: 0.7 }}>MAY</span>
+                )}
+              </span>
+              {s.stock !== undefined && s.stock < 1 && (
+                <span style={{
+                  position: "absolute", top: 2, right: 4, fontSize: 9,
+                  color: "#dc2626", fontWeight: 700,
+                }}>sin stock</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

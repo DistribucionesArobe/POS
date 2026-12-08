@@ -570,12 +570,102 @@ def listar_favoritos_caja(
             "id": v.id, "sku": v.sku,
             "nombre": f"{p.nombre} - {v.presentacion}",
             "precio": float(v.precio_publico),
+            "precio_mayoreo": float(v.precio_mayoreo) if v.precio_mayoreo else None,
             "stock": float(v.stock_actual),
             "tasa_iva": float(v.tasa_iva) if v.tasa_iva is not None else 0.16,
             "categoria": p.categoria or "Otros",
         }
         for v, p in rows
     ]
+
+
+@router.get("/top-caja")
+def top_productos_caja(
+    limite: int = 24,
+    dias: int = 30,
+    empresa_id: int = Depends(get_active_empresa_id),
+    db: Session = Depends(get_db),
+):
+    """Top productos para Caja rapida: combina favoritos (manuales) + mas vendidos.
+
+    - Favoritos siempre van primero.
+    - Despues completa con los mas vendidos de los ultimos N dias.
+    - Deduplica por variante_id.
+    """
+    from datetime import datetime, timedelta
+    from sqlalchemy import func
+    from app.models import DocumentoVenta, ConceptoVenta
+
+    # 1) Favoritos (manuales)
+    favoritos = (
+        db.query(VarianteProducto, Producto)
+        .join(Producto, Producto.id == VarianteProducto.producto_id)
+        .filter(Producto.empresa_id == empresa_id)
+        .filter(VarianteProducto.favorito_caja == True)  # noqa
+        .filter(VarianteProducto.activo == True)  # noqa
+        .order_by(Producto.nombre)
+        .all()
+    )
+    seen = set()
+    out = []
+    for v, p in favoritos:
+        if v.id in seen:
+            continue
+        seen.add(v.id)
+        out.append({
+            "id": v.id, "sku": v.sku,
+            "nombre": f"{p.nombre} - {v.presentacion}",
+            "precio": float(v.precio_publico),
+            "precio_mayoreo": float(v.precio_mayoreo) if v.precio_mayoreo else None,
+            "stock": float(v.stock_actual),
+            "tasa_iva": float(v.tasa_iva) if v.tasa_iva is not None else 0.16,
+            "categoria": p.categoria or "Otros",
+            "origen": "favorito",
+        })
+
+    # 2) Si faltan, completar con top ventas de ultimos N dias
+    if len(out) < limite:
+        desde = datetime.utcnow() - timedelta(days=dias)
+        top_variantes = (
+            db.query(
+                ConceptoVenta.variante_id,
+                func.sum(ConceptoVenta.cantidad).label("qty"),
+            )
+            .join(DocumentoVenta, DocumentoVenta.id == ConceptoVenta.documento_id)
+            .filter(DocumentoVenta.empresa_id == empresa_id)
+            .filter(DocumentoVenta.fecha >= desde)
+            .filter(DocumentoVenta.estatus != "CANCELADO")
+            .filter(ConceptoVenta.variante_id.isnot(None))
+            .group_by(ConceptoVenta.variante_id)
+            .order_by(func.sum(ConceptoVenta.cantidad).desc())
+            .limit(limite * 2)
+            .all()
+        )
+        for variante_id, qty in top_variantes:
+            if variante_id in seen:
+                continue
+            v = db.get(VarianteProducto, variante_id)
+            if not v or not v.activo:
+                continue
+            p = db.get(Producto, v.producto_id)
+            if not p or p.empresa_id != empresa_id:
+                continue
+            seen.add(v.id)
+            out.append({
+                "id": v.id, "sku": v.sku,
+                "nombre": f"{p.nombre} - {v.presentacion}",
+                "precio": float(v.precio_publico),
+                "precio_mayoreo": float(v.precio_mayoreo) if v.precio_mayoreo else None,
+                "stock": float(v.stock_actual),
+                "tasa_iva": float(v.tasa_iva) if v.tasa_iva is not None else 0.16,
+                "categoria": p.categoria or "Otros",
+                "origen": "top_ventas",
+                "qty_vendida": float(qty),
+            })
+            if len(out) >= limite:
+                break
+
+    return out
 
 
 @router.patch("/variantes/{variante_id}/favorito")
